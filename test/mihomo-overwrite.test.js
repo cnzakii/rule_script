@@ -73,6 +73,12 @@ async function testPreservesDnsAndReplacesNodes() {
   assert.ok(output.rules.indexOf("RULE-SET,proxy,代理选择") < output.rules.indexOf(cnIpRule));
   assert.ok(!output.rules.includes("RULE-SET,proxy,Final"));
   assert.strictEqual(output["proxy-groups"].find(group => group.name === "Final").proxies[0], "DIRECT");
+  assert.strictEqual(output["proxy-groups"].find(group => group.name === "游戏下载").proxies[0], "DIRECT");
+  assert.strictEqual(output["proxy-groups"].find(group => group.name === "Steam").proxies[0], "DIRECT");
+  assert.strictEqual(output["proxy-groups"].find(group => group.name === "游戏").proxies[0], "DIRECT");
+  assert.ok(output.rules.indexOf("DOMAIN-SUFFIX,steamcontent.com,游戏下载") < output.rules.indexOf("RULE-SET,steam,Steam"));
+  assert.ok(output.rules.indexOf("RULE-SET,game-download,游戏下载") < output.rules.indexOf("RULE-SET,games,游戏"));
+  assert.ok(output.rules.indexOf("RULE-SET,steam-cn,游戏下载") < output.rules.indexOf("RULE-SET,steam,Steam"));
 }
 
 async function testCanPreserveGroupsAndRules() {
@@ -164,6 +170,8 @@ async function testCustomDnsIsOpenClashSafeAndGeoSiteFree() {
   assert.ok(!/geosite/i.test(dnsJson), "custom DNS must not depend on GeoSite.dat");
   assert.ok(output.dns["fake-ip-filter"].includes("rule-set:private"));
   assert.ok(output.dns["fake-ip-filter"].includes("rule-set:cn"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamcontent.com"));
+  assert.ok(output.dns["fake-ip-filter"].includes("+.steamserver.net"));
   for (const entry of output.dns["fake-ip-filter"]) {
     if (entry.startsWith("rule-set:")) continue;
     for (const label of entry.replace(/^\+\./, "").split(".")) {

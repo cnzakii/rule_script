@@ -189,13 +189,15 @@ const BASE_FAKE_IP_FILTER = [
     "*.lan",
     "*.home.arpa",
     "*.localhost",
-    // 游戏主机
+    // 游戏主机与游戏下载 CDN（确保返回真实国内 CDN IP，直通硬件 NAT）
     "+.srv.nintendo.net",
     "+.stun.playstation.net",
     "xbox.*.microsoft.com",
     "+.xboxlive.com",
     "+.battlenet.com.cn",
     "+.battlenet.com",
+    "+.steamcontent.com",
+    "+.steamserver.net",
     // 其他
     "+.music.163.com",
     "+.126.net",
@@ -323,6 +325,9 @@ function buildRuleProviders(ruleProviderProxy, mediaMode = "balanced") {
         "biliintl":        mrsProvider(`${META_FULL}/biliintl.mrs`,        "domain", ruleProviderProxy),
         "bilibili-not-cn": mrsProvider(`${META_FULL}/bilibili@!cn.mrs`,    "domain", ruleProviderProxy),
         "bahamut":         mrsProvider(`${META_FULL}/bahamut.mrs`,         "domain", ruleProviderProxy),
+        "game-download":   mrsProvider(`${META_FULL}/category-game-platforms-download.mrs`, "domain", ruleProviderProxy),
+        "steam-cn":        mrsProvider(`${META_FULL}/steam@cn.mrs`,        "domain", ruleProviderProxy),
+        "steam":           mrsProvider(`${META_FULL}/steam.mrs`,           "domain", ruleProviderProxy),
     };
 
     if (mediaMode === "full") {
@@ -366,8 +371,12 @@ function buildRules(mediaMode = "balanced") {
     "RULE-SET,x,Twitter",
     // 测速
     "RULE-SET,networktest,Speedtest",
-    // 游戏（国服直连优先于代理）
+    // 游戏与下载（下载 CDN 与国服最高优先直连，避免大体积下载消耗代理流量）
+    "DOMAIN-SUFFIX,steamcontent.com,游戏下载",
+    "RULE-SET,game-download,游戏下载",
+    "RULE-SET,steam-cn,游戏下载",
     "RULE-SET,games-cn,DIRECT",
+    "RULE-SET,steam,Steam",
     "RULE-SET,games,游戏",
     // 流媒体（细分优先于通用）
     "RULE-SET,youtube,YouTube",
@@ -553,7 +562,9 @@ async function main(config) {
         { name: "Bilibili",    icon: `${EDC_FILTER}/Bilibili.png`,  proxies: proxyFirst },
         { name: "Bahamut",     icon: `${LOCAL_ICON}/bahamut.png`,   proxies: proxyFirst },
         ...fullMediaGroups,
-        { name: "游戏",        icon: `${EDC_FILTER}/Game.png`,      proxies: proxyFirst },
+        { name: "游戏下载",     icon: `${EDC_FILTER}/Direct.png`,    proxies: directFirst },
+        { name: "Steam",       icon: `${ORZ3}/Steam.png`,           proxies: directFirst },
+        { name: "游戏",        icon: `${EDC_FILTER}/Game.png`,      proxies: directFirst },
         { name: "GlobalMedia", icon: `${EDC_FILTER}/GMedia.png`,    proxies: proxyFirst },
         { name: "Speedtest",   icon: `${EDC_FILTER}/Speedtest.png`, proxies: directFirst },
         { name: "Apple",       icon: `${EDC_FILTER}/Apple.png`,     proxies: directFirst },
