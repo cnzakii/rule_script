@@ -59,6 +59,13 @@ async function testPreservesDnsAndReplacesNodes() {
   assert.ok(output.rules.includes("RULE-SET,biliintl,Bilibili"));
   assert.ok(output.rules.includes("RULE-SET,bilibili-not-cn,Bilibili"));
   assert.ok(!output.rules.includes("RULE-SET,bilibili,Bilibili"));
+  assert.strictEqual(output["rule-providers"]["media-ip"], undefined);
+  assert.ok(!output.rules.some(rule => rule.startsWith("RULE-SET,media-ip,")));
+  for (const rule of output.rules) {
+    if (!rule.startsWith("RULE-SET,")) continue;
+    const providerName = rule.split(",")[1];
+    assert.ok(output["rule-providers"][providerName], `undefined rule-provider referenced by rule: ${rule}`);
+  }
   const cnIpRule = output.rules.find(rule => rule.startsWith("RULE-SET,cn-ip,"));
   assert.strictEqual(cnIpRule, "RULE-SET,cn-ip,国内网站");
   assert.ok(output.rules.indexOf(cnIpRule) < output.rules.indexOf("MATCH,Final"));

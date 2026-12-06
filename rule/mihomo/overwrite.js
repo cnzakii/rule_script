@@ -301,7 +301,6 @@ function buildRuleProviders(ruleProviderProxy, mediaMode = "balanced") {
         "games-cn":        mrsProvider(`${DUSTIN}/games-cn.mrs`,     "domain", ruleProviderProxy),
         "games":           mrsProvider(`${DUSTIN}/games.mrs`,        "domain", ruleProviderProxy),
         "media":           mrsProvider(`${DUSTIN}/media.mrs`,        "domain", ruleProviderProxy),
-        "media-ip":        mrsProvider(`${DUSTIN}/mediaip.mrs`,      "ipcidr", ruleProviderProxy),
         "networktest":     mrsProvider(`${DUSTIN}/networktest.mrs`,  "domain", ruleProviderProxy),
         "google-cn":       mrsProvider(`${DUSTIN}/google-cn.mrs`,    "domain", ruleProviderProxy),
         "microsoft-cn":    mrsProvider(`${DUSTIN}/microsoft-cn.mrs`, "domain", ruleProviderProxy),
@@ -381,7 +380,6 @@ function buildRules(mediaMode = "balanced") {
     "RULE-SET,bahamut,Bahamut",
     ...mediaRules,
     "RULE-SET,media,GlobalMedia",
-    "RULE-SET,media-ip,GlobalMedia,no-resolve",
     // 科技巨头（国内直连优先于代理）
     "RULE-SET,google-cn,DIRECT",
     "RULE-SET,google,Google",
