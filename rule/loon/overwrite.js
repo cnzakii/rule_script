@@ -219,9 +219,9 @@ function groupLine(name, type, policies, icon, extra = "") {
   return `${name} = ${type}, ${csv(policies)}${suffix}${iconPart}`;
 }
 
-function buildProxyGroups(remoteNames) {
+function buildProxyGroups(remoteNames, model = filterModel(remoteNames)) {
   const { airport, self, landing } = classifyRemotes(remoteNames);
-  const { regionFilters, landingFilters } = filterModel(remoteNames);
+  const { regionFilters, landingFilters } = model;
   const hasLanding = landing.length > 0;
   const regionNames = REGIONS.map((region) => region.name).filter((name) => (regionFilters[name] || []).length > 0);
   const landingOption = hasLanding ? [LANDING_CHAIN] : [];
@@ -308,7 +308,6 @@ function buildRemoteRules() {
     remoteRule("Spotify", "Spotify", "Spotify"),
     remoteRule("TikTok", "TikTok", "TikTok"),
     remoteRule("BiliBiliIntl", "Bilibili", "BiliBiliIntl"),
-    remoteRule("BiliBili", "Bilibili", "BiliBili"),
     remoteRule("Bahamut", "Bahamut", "Bahamut"),
     remoteRule("GlobalMedia", "GlobalMedia", "GlobalMedia"),
     remoteRule("Google", "Google", "Google"),
@@ -316,7 +315,7 @@ function buildRemoteRules() {
     remoteRule("Apple", "Apple", "Apple"),
     remoteRule("ChinaNoMedia", "国内网站", "ChinaNoMedia"),
     remoteRule("ChinaIPs", "国内网站", "ChinaIPs"),
-    remoteRule("Proxy", "Final", "Proxy"),
+    remoteRule("Proxy", "代理选择", "Proxy"),
   ];
 }
 
@@ -347,7 +346,8 @@ async function main() {
   const remoteProxyLines = extractRemoteProxyLines(rawFileContent);
   const remoteNames = remoteProxyLines.map(remoteName);
   const { general, host } = await loadOfficialSections();
-  const { remoteFilterLines } = filterModel(remoteNames);
+  const model = filterModel(remoteNames);
+  const { remoteFilterLines } = model;
   const proxyChains = buildProxyChains(remoteNames);
 
   const parts = [];
@@ -355,7 +355,7 @@ async function main() {
   if (host) parts.push(`[Host]\n${host}`);
   parts.push(`[Remote Proxy]\n${remoteProxyLines.join("\n")}`);
   parts.push(`[Remote Filter]\n${remoteFilterLines.join("\n")}`);
-  parts.push(`[Proxy Group]\n${buildProxyGroups(remoteNames).join("\n")}`);
+  parts.push(`[Proxy Group]\n${buildProxyGroups(remoteNames, model).join("\n")}`);
   if (proxyChains.length) parts.push(`[Proxy Chain]\n${proxyChains.join("\n")}`);
   parts.push(`[Remote Rule]\n${buildRemoteRules().join("\n")}`);
   parts.push(`[Rule]\n${buildLocalRules().join("\n")}`);

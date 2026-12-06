@@ -141,11 +141,43 @@ async function testOperatorTransformsNormalFileContent() {
   assert.strictEqual(context.produceArtifactRequests[0].name, "Mix-Landing");
 }
 
+async function testCustomDnsIsOpenClashSafeAndGeoSiteFree() {
+  const context = loadScript({
+    optionsValue: { nodeSourceName: "Mix-Landing", dnsMode: "custom", coreMode: "custom" },
+    producedProxies: [{ name: "Mix HK 01", type: "ss" }],
+  });
+
+  const output = await context.__main({});
+  const dnsJson = JSON.stringify(output.dns);
+
+  assert.strictEqual(output.dns["use-hosts"], true);
+  assert.strictEqual(output.dns["prefer-h3"], false);
+  assert.strictEqual(output.dns["respect-rules"], true);
+  assert.strictEqual(output.dns["fake-ip-filter-mode"], undefined);
+  assert.ok(!/geosite/i.test(dnsJson), "custom DNS must not depend on GeoSite.dat");
+  assert.ok(output.dns["fake-ip-filter"].includes("rule-set:private"));
+  assert.ok(output.dns["fake-ip-filter"].includes("rule-set:cn"));
+  assert.ok(output.dns["nameserver-policy"]["rule-set:private,cn"]);
+  assert.ok(!output.dns["proxy-server-nameserver"].some(s => s.includes("127.0.0.1")));
+  assert.strictEqual(output["find-process-mode"], "off");
+  const hkGroup = output["proxy-groups"].find(group => group.name === "香港");
+  assert.strictEqual(hkGroup.lazy, true);
+
+  // When rulesMode=preserve, custom DNS must not reference undefined custom rule-sets
+  const preserveCtx = loadScript({
+    optionsValue: { dnsMode: "custom", rulesMode: "preserve" },
+  });
+  const preserveOut = await preserveCtx.__main({ proxies: [{ name: "Mix HK 01", type: "ss" }] });
+  assert.ok(!preserveOut.dns["fake-ip-filter"].some(item => item.startsWith("rule-set:")));
+  assert.strictEqual(preserveOut.dns["nameserver-policy"], undefined);
+}
+
 async function main() {
   await testPreservesDnsAndReplacesNodes();
   await testCanPreserveGroupsAndRules();
   await testFullMediaModeAddsOptionalMedia();
   await testOperatorTransformsNormalFileContent();
+  await testCustomDnsIsOpenClashSafeAndGeoSiteFree();
   console.log("mihomo overwrite tests passed");
 }
 

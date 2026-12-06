@@ -28,6 +28,10 @@ async function main() {
   const noDoH = await render(`${general}\n[Host]\n${hosts}`, true);
   assert.ok(!noDoH.includes("doh-server="));
   assert.ok(noDoH.includes(`[Host]\n${hosts}`));
+  assert.ok(withHost.includes("Proxy/Proxy.list, policy=代理选择, tag=Proxy, enabled=true"));
+  assert.ok(!withHost.includes("Proxy/Proxy.list, policy=Final"));
+  assert.ok(withHost.includes("BiliBiliIntl/BiliBiliIntl.list, policy=Bilibili"));
+  assert.ok(!withHost.includes("BiliBili/BiliBili.list, policy=Bilibili"));
   await assert.rejects(render("[Host]\n" + hosts), /did not return a Loon profile/);
   console.log("loon overwrite tests passed");
 }

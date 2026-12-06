@@ -72,7 +72,7 @@ function parseGroupOverride(raw) {
 
 /** url-test 公共配置 */
 function urlTestOpts() {
-    return { url: TEST_URL, interval: 300, tolerance: 50, lazy: false };
+    return { url: TEST_URL, interval: 300, tolerance: 50, lazy: true };
 }
 
 /** 统计各地区节点数，返回有节点的地区 */
@@ -152,85 +152,90 @@ function buildRegionGroups(stats, unmatchedCount, minCount, defaultType, overrid
 }
 
 // ====== DNS 配置 ======
-const DNS_CONFIG = {
-    "enable": true,
-    "prefer-h3": true,
-    "ipv6": false,
-    "enhanced-mode": "fake-ip",
-    "fake-ip-range": "198.18.0.1/16",
-    "respect-rules": true,
-    "default-nameserver": [
-        "223.5.5.5",
-        "119.29.29.29",
-    ],
-    "fake-ip-filter-mode": "rule",
-    "fake-ip-filter": [
-        // 配置源：大陆域名返回真实 IP
-        "RULE-SET,cn,real-ip",
-        "GEOSITE,private,real-ip",
-        // Tailscale / ZeroTier / WireGuard
-        "DOMAIN-SUFFIX,tailscale.com,real-ip",
-        "DOMAIN-SUFFIX,tailscale.io,real-ip",
-        "DOMAIN-SUFFIX,ts.net,real-ip",
-        "DOMAIN-SUFFIX,zerotier.com,real-ip",
-        "DOMAIN-SUFFIX,zerotierstatic.com,real-ip",
-        "DOMAIN-SUFFIX,wireguard.com,real-ip",
-        // STUN
-        "DOMAIN-REGEX,^(?:.+\\.)?stun\\..+\\..+$,real-ip",
-        // NTP
-        "DOMAIN-SUFFIX,ntp.org,real-ip",
-        "DOMAIN-REGEX,^time\\..+\\.com$,real-ip",
-        "DOMAIN-REGEX,^time\\..+\\.gov$,real-ip",
-        "DOMAIN-REGEX,^time\\..+\\.apple\\.com$,real-ip",
-        "DOMAIN-REGEX,^time[^.]*\\.cloud\\.tencent\\.com$,real-ip",
-        "DOMAIN-REGEX,^ntp\\..+\\.com$,real-ip",
-        // 连通性检测
-        "DOMAIN-SUFFIX,msftconnecttest.com,real-ip",
-        "DOMAIN-SUFFIX,msftncsi.com,real-ip",
-        "DOMAIN,localhost.ptlogin2.qq.com,real-ip",
-        "DOMAIN,localhost.sec.qq.com,real-ip",
-        "DOMAIN-SUFFIX,captive.apple.com,real-ip",
-        "DOMAIN,connectivitycheck.gstatic.com,real-ip",
-        "DOMAIN,detectportal.firefox.com,real-ip",
-        // 局域网 / mDNS
-        "DOMAIN-SUFFIX,local,real-ip",
-        "DOMAIN-SUFFIX,lan,real-ip",
-        "DOMAIN-SUFFIX,home.arpa,real-ip",
-        "DOMAIN-SUFFIX,localhost,real-ip",
-        // 游戏主机
-        "DOMAIN-SUFFIX,srv.nintendo.net,real-ip",
-        "DOMAIN-REGEX,^.+\\.n\\.n\\.srv\\.nintendo\\.net$,real-ip",
-        "DOMAIN-SUFFIX,stun.playstation.net,real-ip",
-        "DOMAIN-REGEX,^xbox\\..+\\.microsoft\\.com$,real-ip",
-        "DOMAIN-SUFFIX,xboxlive.com,real-ip",
-        "DOMAIN-SUFFIX,battlenet.com.cn,real-ip",
-        "DOMAIN-SUFFIX,battlenet.com,real-ip",
-        // 其他
-        "DOMAIN-SUFFIX,music.163.com,real-ip",
-        "DOMAIN-SUFFIX,126.net,real-ip",
-        "DOMAIN-SUFFIX,pool.ntp.org,real-ip",
-        // 兜底：其余域名继续使用 fake-ip
-        "MATCH,fake-ip",
-    ],
-    "nameserver": [
-        "https://dns.google/dns-query",
-        "https://cloudflare-dns.com/dns-query",
-    ],
-    "direct-nameserver": [
-        "https://dns.alidns.com/dns-query",
-        "https://doh.pub/dns-query",
-    ],
-    "proxy-server-nameserver": [
-        "https://dns.alidns.com/dns-query",
-        "https://doh.pub/dns-query",
-    ],
-    "nameserver-policy": {
-        "geosite:private,cn": [
-            "https://dns.alidns.com/dns-query",
-            "https://doh.pub/dns-query",
+const BASE_FAKE_IP_FILTER = [
+    // Tailscale / ZeroTier / WireGuard
+    "+.tailscale.com",
+    "+.tailscale.io",
+    "+.ts.net",
+    "+.zerotier.com",
+    "+.zerotierstatic.com",
+    "+.wireguard.com",
+    // STUN
+    "stun.*.*",
+    "stun.*.*.*",
+    // NTP
+    "+.ntp.org",
+    "+.pool.ntp.org",
+    "time.*.com",
+    "time.*.gov",
+    "time.*.apple.com",
+    "time*.cloud.tencent.com",
+    "ntp.*.com",
+    // 连通性检测
+    "+.msftconnecttest.com",
+    "+.msftncsi.com",
+    "localhost.ptlogin2.qq.com",
+    "localhost.sec.qq.com",
+    "+.captive.apple.com",
+    "connectivitycheck.gstatic.com",
+    "detectportal.firefox.com",
+    // 局域网 / mDNS
+    "*.local",
+    "*.lan",
+    "*.home.arpa",
+    "*.localhost",
+    // 游戏主机
+    "+.srv.nintendo.net",
+    "+.stun.playstation.net",
+    "xbox.*.microsoft.com",
+    "+.xboxlive.com",
+    "+.battlenet.com.cn",
+    "+.battlenet.com",
+    // 其他
+    "+.music.163.com",
+    "+.126.net",
+];
+
+const CN_DOH = [
+    "https://dns.alidns.com/dns-query",
+    "https://doh.pub/dns-query",
+];
+
+function buildDnsConfig(rulesMode = "custom") {
+    const useCustomRuleSets = rulesMode === "custom";
+    const fakeIpFilter = useCustomRuleSets
+        ? ["rule-set:private", "rule-set:cn", ...BASE_FAKE_IP_FILTER]
+        : [...BASE_FAKE_IP_FILTER];
+
+    const dnsConfig = {
+        "enable": true,
+        "prefer-h3": false,
+        "ipv6": false,
+        "use-hosts": true,
+        "enhanced-mode": "fake-ip",
+        "fake-ip-range": "198.18.0.1/16",
+        "respect-rules": true,
+        "default-nameserver": [
+            "223.5.5.5",
+            "119.29.29.29",
         ],
-    },
-};
+        "fake-ip-filter": fakeIpFilter,
+        "nameserver": [
+            "https://dns.google/dns-query",
+            "https://cloudflare-dns.com/dns-query",
+        ],
+        "direct-nameserver": [...CN_DOH],
+        "proxy-server-nameserver": [...CN_DOH],
+    };
+
+    if (useCustomRuleSets) {
+        dnsConfig["nameserver-policy"] = {
+            "rule-set:private,cn": [...CN_DOH],
+        };
+    }
+
+    return dnsConfig;
+}
 
 // ====== Sniffer 配置 ======
 const SNIFFER_CONFIG = {
@@ -459,6 +464,7 @@ function applyConfigModes(config, args) {
     const coreMode = readString(args, "coreMode", "preserve");
     const dnsMode = readString(args, "dnsMode", "preserve");
     const snifferMode = readString(args, "snifferMode", "preserve");
+    const rulesMode = readString(args, "rulesMode", "custom");
 
     if (coreMode === "custom") {
         Object.assign(config, {
@@ -467,11 +473,11 @@ function applyConfigModes(config, args) {
             "ipv6": false,
             "unified-delay": true,
             "tcp-concurrent": true,
-            "find-process-mode": "strict",
+            "find-process-mode": "off",
         });
     }
 
-    if (dnsMode === "custom") config["dns"] = clone(DNS_CONFIG);
+    if (dnsMode === "custom") config["dns"] = buildDnsConfig(rulesMode);
     else if (dnsMode === "off") delete config["dns"];
 
     if (snifferMode === "custom") config["sniffer"] = clone(SNIFFER_CONFIG);
