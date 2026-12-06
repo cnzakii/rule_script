@@ -19,6 +19,7 @@
  * - rulesMode:      custom / preserve（默认 custom）
  * - mediaMode:      balanced / full（默认 balanced；full 增加 Disney/Max/PrimeVideo/AppleTV）
  * - ruleProviderProxy: 规则集下载使用的策略组（默认 代理选择）
+ * - extraFakeIpFilter: 额外追加到 fake-ip-filter 的条目，逗号分隔（仅 dnsMode=custom 生效）
  */
 
 const ORZ3 = "https://gcore.jsdelivr.net/gh/Orz-3/mini@master/Color";
@@ -205,11 +206,17 @@ const CN_DOH = [
     "https://doh.pub/dns-query",
 ];
 
-function buildDnsConfig(rulesMode = "custom") {
+function parseCsvList(raw) {
+    if (!raw) return [];
+    return String(raw).split(",").map(s => s.trim()).filter(Boolean);
+}
+
+function buildDnsConfig(rulesMode = "custom", extraFakeIpFilter = []) {
     const useCustomRuleSets = rulesMode === "custom";
-    const fakeIpFilter = useCustomRuleSets
+    const baseFilter = useCustomRuleSets
         ? ["rule-set:private", "rule-set:cn", ...BASE_FAKE_IP_FILTER]
         : [...BASE_FAKE_IP_FILTER];
+    const fakeIpFilter = [...new Set([...baseFilter, ...extraFakeIpFilter])];
 
     const dnsConfig = {
         "enable": true,
@@ -481,8 +488,9 @@ function applyConfigModes(config, args) {
         });
     }
 
-    if (dnsMode === "custom") config["dns"] = buildDnsConfig(rulesMode);
-    else if (dnsMode === "off") delete config["dns"];
+    if (dnsMode === "custom") {
+        config["dns"] = buildDnsConfig(rulesMode, parseCsvList(args.extraFakeIpFilter));
+    } else if (dnsMode === "off") delete config["dns"];
 
     if (snifferMode === "custom") config["sniffer"] = clone(SNIFFER_CONFIG);
     else if (snifferMode === "off") delete config["sniffer"];

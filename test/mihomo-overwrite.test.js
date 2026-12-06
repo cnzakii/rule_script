@@ -171,11 +171,14 @@ async function testCustomDnsIsOpenClashSafeAndGeoSiteFree() {
 
   // When rulesMode=preserve, custom DNS must not reference undefined custom rule-sets
   const preserveCtx = loadScript({
-    optionsValue: { dnsMode: "custom", rulesMode: "preserve" },
+    optionsValue: { dnsMode: "custom", rulesMode: "preserve", extraFakeIpFilter: "+.example.org, test.example.net, +.example.org" },
   });
   const preserveOut = await preserveCtx.__main({ proxies: [{ name: "Mix HK 01", type: "ss" }] });
   assert.ok(!preserveOut.dns["fake-ip-filter"].some(item => item.startsWith("rule-set:")));
   assert.strictEqual(preserveOut.dns["nameserver-policy"], undefined);
+  assert.ok(preserveOut.dns["fake-ip-filter"].includes("+.example.org"));
+  assert.ok(preserveOut.dns["fake-ip-filter"].includes("test.example.net"));
+  assert.strictEqual(preserveOut.dns["fake-ip-filter"].filter(x => x === "+.example.org").length, 1);
 }
 
 async function main() {
