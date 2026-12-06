@@ -169,7 +169,11 @@ const BASE_FAKE_IP_FILTER = [
     "time.*.com",
     "time.*.gov",
     "time.*.apple.com",
-    "time*.cloud.tencent.com",
+    "time1.cloud.tencent.com",
+    "time2.cloud.tencent.com",
+    "time3.cloud.tencent.com",
+    "time4.cloud.tencent.com",
+    "time5.cloud.tencent.com",
     "ntp.*.com",
     // 连通性检测
     "+.msftconnecttest.com",

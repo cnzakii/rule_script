@@ -157,6 +157,12 @@ async function testCustomDnsIsOpenClashSafeAndGeoSiteFree() {
   assert.ok(!/geosite/i.test(dnsJson), "custom DNS must not depend on GeoSite.dat");
   assert.ok(output.dns["fake-ip-filter"].includes("rule-set:private"));
   assert.ok(output.dns["fake-ip-filter"].includes("rule-set:cn"));
+  for (const entry of output.dns["fake-ip-filter"]) {
+    if (entry.startsWith("rule-set:")) continue;
+    for (const label of entry.replace(/^\+\./, "").split(".")) {
+      assert.ok(!label.includes("*") || label === "*", `invalid wildcard label in fake-ip-filter: ${entry}`);
+    }
+  }
   assert.ok(output.dns["nameserver-policy"]["rule-set:private,cn"]);
   assert.ok(!output.dns["proxy-server-nameserver"].some(s => s.includes("127.0.0.1")));
   assert.strictEqual(output["find-process-mode"], "off");
