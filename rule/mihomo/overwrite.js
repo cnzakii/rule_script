@@ -20,6 +20,8 @@
  * - mediaMode:      balanced / full（默认 balanced；full 增加 Disney/Max/PrimeVideo/AppleTV）
  * - ruleProviderProxy: 规则集下载使用的策略组（默认 代理选择）
  * - extraFakeIpFilter: 额外追加到 fake-ip-filter 的条目，逗号分隔（仅 dnsMode=custom 生效）
+ * - extraDirectDomains: 额外强制直连的域名后缀，逗号分隔（自动前置 DIRECT 规则并加入 fake-ip-filter）
+ * - extraDirectIps: 额外强制直连的 IP/CIDR，逗号分隔（自动前置 IP-CIDR/IP-CIDR6 DIRECT 规则）
  */
 
 const ORZ3 = "https://gcore.jsdelivr.net/gh/Orz-3/mini@master/Color";
@@ -213,6 +215,32 @@ function parseCsvList(raw) {
     return String(raw).split(",").map(s => s.trim()).filter(Boolean);
 }
 
+function normalizeDirectDomain(raw) {
+    return String(raw || "").trim().replace(/^\+\./, "").replace(/^\./, "");
+}
+
+function normalizeDirectCidr(raw) {
+    const val = String(raw || "").trim();
+    if (!val) return null;
+    if (val.includes(":")) {
+        return { ruleType: "IP-CIDR6", cidr: val.includes("/") ? val : `${val}/128` };
+    }
+    return { ruleType: "IP-CIDR", cidr: val.includes("/") ? val : `${val}/32` };
+}
+
+function buildExtraDirectRules(directDomains, directIps) {
+    const rules = [];
+    for (const raw of directDomains) {
+        const domain = normalizeDirectDomain(raw);
+        if (domain) rules.push(`DOMAIN-SUFFIX,${domain},DIRECT`);
+    }
+    for (const raw of directIps) {
+        const parsed = normalizeDirectCidr(raw);
+        if (parsed) rules.push(`${parsed.ruleType},${parsed.cidr},DIRECT,no-resolve`);
+    }
+    return [...new Set(rules)];
+}
+
 function buildDnsConfig(rulesMode = "custom", extraFakeIpFilter = []) {
     const useCustomRuleSets = rulesMode === "custom";
     const baseFilter = useCustomRuleSets
@@ -274,10 +302,12 @@ const SNIFFER_CONFIG = {
     ],
 };
 
-// ====== VPN 内网直连规则（规则集不覆盖的部分）======
+// ====== VPN 内网与 STUN 穿透直连规则（规则集不覆盖的部分）======
 const DIRECT_RULES = [
     // Tailscale CGNAT 网段（节点间 P2P 通信）
     "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
+    // STUN NAT 穿透探测（含 IPv4 / IPv6，确保 Tailscale / WebRTC 正常 P2P 打洞）
+    "AND,((NETWORK,UDP),(DST-PORT,3478)),DIRECT",
 ];
 
 // ====== 规则集提供者 ======
@@ -496,7 +526,12 @@ function applyConfigModes(config, args) {
     }
 
     if (dnsMode === "custom") {
-        config["dns"] = buildDnsConfig(rulesMode, parseCsvList(args.extraFakeIpFilter));
+        const extraDirectFakeIp = parseCsvList(args.extraDirectDomains)
+            .map(normalizeDirectDomain)
+            .filter(Boolean)
+            .map(domain => `+.${domain}`);
+        const extraFakeIp = [...parseCsvList(args.extraFakeIpFilter), ...extraDirectFakeIp];
+        config["dns"] = buildDnsConfig(rulesMode, extraFakeIp);
     } else if (dnsMode === "off") delete config["dns"];
 
     if (snifferMode === "custom") config["sniffer"] = clone(SNIFFER_CONFIG);
@@ -587,11 +622,18 @@ async function main(config) {
         ];
     }
 
+    const extraDirectRules = buildExtraDirectRules(
+        parseCsvList(args.extraDirectDomains),
+        parseCsvList(args.extraDirectIps),
+    );
+
     if (readString(args, "rulesMode", "custom") === "custom") {
         // rule-providers & rules
         const ruleProviderProxy = readString(args, "ruleProviderProxy", "代理选择");
         config["rule-providers"] = buildRuleProviders(ruleProviderProxy, mediaMode);
-        config["rules"] = [...DIRECT_RULES, ...buildRules(mediaMode)];
+        config["rules"] = [...extraDirectRules, ...DIRECT_RULES, ...buildRules(mediaMode)];
+    } else if (extraDirectRules.length > 0 && Array.isArray(config["rules"])) {
+        config["rules"] = [...extraDirectRules, ...config["rules"]];
     }
 
     return config;

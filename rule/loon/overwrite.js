@@ -47,6 +47,24 @@ function asInt(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function parseCsvList(raw) {
+  if (!raw) return [];
+  return String(raw).split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function normalizeDirectDomain(raw) {
+  return String(raw || "").trim().replace(/^\+\./, "").replace(/^\./, "");
+}
+
+function normalizeDirectCidr(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return null;
+  if (val.includes(":")) {
+    return { ruleType: "IP-CIDR6", cidr: val.includes("/") ? val : `${val}/128` };
+  }
+  return { ruleType: "IP-CIDR", cidr: val.includes("/") ? val : `${val}/32` };
+}
+
 const CONFIG = {
   officialUrl: String(input.officialUrl || input.official || input.source || ""),
   disableDoH: asBool(input.disableDoH, false),
@@ -55,6 +73,8 @@ const CONFIG = {
   interval: asInt(input.interval, 300),
   tolerance: asInt(input.tolerance, 50),
   timeout: asInt(input.timeout, 30000),
+  extraDirectDomains: parseCsvList(input.extraDirectDomains),
+  extraDirectIps: parseCsvList(input.extraDirectIps),
 };
 
 function normalizeSectionName(name) {
@@ -260,7 +280,9 @@ function buildProxyGroups(remoteNames, model = filterModel(remoteNames)) {
     { name: "TikTok", icon: `${EDC_FILTER}/Tiktok.png`, policies: proxyFirst },
     { name: "Bilibili", icon: `${EDC_FILTER}/Bilibili.png`, policies: proxyFirst },
     { name: "Bahamut", icon: `${LOCAL_ICON}/bahamut.png`, policies: proxyFirst },
-    { name: "游戏", icon: `${EDC_FILTER}/Game.png`, policies: proxyFirst },
+    { name: "游戏下载", icon: `${EDC_FILTER}/Direct.png`, policies: directFirst },
+    { name: "Steam", icon: `${ORZ3}/Steam.png`, policies: directFirst },
+    { name: "游戏", icon: `${EDC_FILTER}/Game.png`, policies: directFirst },
     { name: "GlobalMedia", icon: `${EDC_FILTER}/GMedia.png`, policies: proxyFirst },
     { name: "Speedtest", icon: `${EDC_FILTER}/Speedtest.png`, policies: directFirst },
     { name: "Apple", icon: `${EDC_FILTER}/Apple.png`, policies: directFirst },
@@ -284,8 +306,9 @@ function buildProxyChains(remoteNames) {
 
 const B7 = "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Loon";
 
-function remoteRule(path, policy, tag = path) {
-  return `${B7}/${path}/${path}.list, policy=${policy}, tag=${tag}, enabled=true`;
+function remoteRule(path, policy, tag = path.split("/").pop()) {
+  const file = path.split("/").pop();
+  return `${B7}/${path}/${file}.list, policy=${policy}, tag=${tag}, enabled=true`;
 }
 
 function buildRemoteRules() {
@@ -302,6 +325,9 @@ function buildRemoteRules() {
     remoteRule("Discord", "Discord", "Discord"),
     remoteRule("Twitter", "Twitter", "Twitter"),
     remoteRule("Speedtest", "Speedtest", "Speedtest"),
+    remoteRule("Game/GameDownload", "游戏下载", "GameDownload"),
+    remoteRule("SteamCN", "游戏下载", "SteamCN"),
+    remoteRule("Steam", "Steam", "Steam"),
     remoteRule("Game", "游戏", "Game"),
     remoteRule("YouTube", "YouTube", "YouTube"),
     remoteRule("Netflix", "Netflix", "Netflix"),
@@ -320,8 +346,20 @@ function buildRemoteRules() {
 }
 
 function buildLocalRules() {
+  const extraDirect = [];
+  for (const raw of CONFIG.extraDirectDomains) {
+    const domain = normalizeDirectDomain(raw);
+    if (domain) extraDirect.push(`DOMAIN-SUFFIX,${domain},DIRECT`);
+  }
+  for (const raw of CONFIG.extraDirectIps) {
+    const parsed = normalizeDirectCidr(raw);
+    if (parsed) extraDirect.push(`${parsed.ruleType},${parsed.cidr},DIRECT,no-resolve`);
+  }
   return [
+    ...uniq(extraDirect),
     "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
+    "AND,((PROTOCOL,UDP),(DEST-PORT,3478)),DIRECT",
+    "DOMAIN-SUFFIX,steamcontent.com,游戏下载",
     "GEOIP,CN,国内网站",
     "FINAL,Final",
   ];

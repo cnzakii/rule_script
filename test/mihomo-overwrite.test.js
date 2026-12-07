@@ -76,6 +76,7 @@ async function testPreservesDnsAndReplacesNodes() {
   assert.strictEqual(output["proxy-groups"].find(group => group.name === "游戏下载").proxies[0], "DIRECT");
   assert.strictEqual(output["proxy-groups"].find(group => group.name === "Steam").proxies[0], "DIRECT");
   assert.strictEqual(output["proxy-groups"].find(group => group.name === "游戏").proxies[0], "DIRECT");
+  assert.ok(output.rules.includes("AND,((NETWORK,UDP),(DST-PORT,3478)),DIRECT"));
   assert.ok(output.rules.indexOf("DOMAIN-SUFFIX,steamcontent.com,游戏下载") < output.rules.indexOf("RULE-SET,steam,Steam"));
   assert.ok(output.rules.indexOf("RULE-SET,game-download,游戏下载") < output.rules.indexOf("RULE-SET,games,游戏"));
   assert.ok(output.rules.indexOf("RULE-SET,steam-cn,游戏下载") < output.rules.indexOf("RULE-SET,steam,Steam"));
@@ -193,7 +194,22 @@ async function testCustomDnsIsOpenClashSafeAndGeoSiteFree() {
   assert.strictEqual(preserveOut.dns["nameserver-policy"], undefined);
   assert.ok(preserveOut.dns["fake-ip-filter"].includes("+.example.org"));
   assert.ok(preserveOut.dns["fake-ip-filter"].includes("test.example.net"));
-  assert.strictEqual(preserveOut.dns["fake-ip-filter"].filter(x => x === "+.example.org").length, 1);
+  // extraDirectDomains & extraDirectIps prepend DIRECT rules and auto-append to fake-ip-filter
+  const directCtx = loadScript({
+    optionsValue: {
+      dnsMode: "custom",
+      extraDirectDomains: "private.example.com, +.corp.example.org",
+      extraDirectIps: "198.51.100.10, 2001:db8::1",
+    },
+    producedProxies: [{ name: "Mix HK 01", type: "ss" }],
+  });
+  const directOut = await directCtx.__main({});
+  assert.strictEqual(directOut.rules[0], "DOMAIN-SUFFIX,private.example.com,DIRECT");
+  assert.strictEqual(directOut.rules[1], "DOMAIN-SUFFIX,corp.example.org,DIRECT");
+  assert.strictEqual(directOut.rules[2], "IP-CIDR,198.51.100.10/32,DIRECT,no-resolve");
+  assert.strictEqual(directOut.rules[3], "IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve");
+  assert.ok(directOut.dns["fake-ip-filter"].includes("+.private.example.com"));
+  assert.ok(directOut.dns["fake-ip-filter"].includes("+.corp.example.org"));
 }
 
 async function main() {
